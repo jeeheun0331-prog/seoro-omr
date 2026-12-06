@@ -66,6 +66,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
 .scroll{overflow-x:auto}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 textarea{width:100%;font:inherit;font-size:14px;line-height:1.7;min-height:110px;resize:vertical;padding:10px;border:1.5px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink)}
+.am{font-variant-numeric:tabular-nums;letter-spacing:1px;white-space:nowrap}.am .x{color:var(--omr);font-weight:900;text-decoration:underline}.am .e{color:var(--mute)}
 .toast{font-size:13px;color:var(--mute);min-height:20px}
 @media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.q{grid-template-columns:48px repeat(5,minmax(0,1fr)) 34px;padding:5px 8px;gap:4px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}.rows .r{grid-template-columns:96px minmax(0,1fr) 40px}}
@@ -128,7 +129,7 @@ textarea{width:100%;font:inherit;font-size:14px;line-height:1.7;min-height:110px
       <button id="loadAll">전체 누적 명단 불러오기</button>
       <span class="sub" id="srvState"></span>
     </div>
-    <div class="scroll"><table><thead><tr><th>채점 일시</th><th>이름</th><th>학교/반</th><th>원점수</th><th>환산</th><th>오답</th><th>등급</th><th>오답 번호</th><th>주 약점</th><th>서버</th><th></th></tr></thead><tbody id="roster"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>채점 일시</th><th>이름</th><th>학교/반</th><th>원점수</th><th>환산</th><th>오답</th><th>등급</th><th>답안 마킹 (1~15번)</th><th>오답 번호</th><th>주 약점</th><th>서버</th><th></th></tr></thead><tbody id="roster"></tbody></table></div>
     <div class="acts"><button id="cpCsv">지금 보이는 명단 복사 (엑셀 붙여넣기용)</button><button id="clr">이 기기 기록 비우기</button></div>
     <div class="sub" style="margin-top:6px">[명단에 저장]을 누르면 학원 서버에 기록이 쌓이고, 이 기기에도 함께 남습니다. 열람 코드를 넣으면 모든 선생님이 채점한 전체 누적 명단을 볼 수 있습니다. [다시 보기]를 누르면 저장 당시 답안과 안내 문구를 그대로 불러옵니다.</div>
   </div>
@@ -243,6 +244,7 @@ function buildMsg(r,nm){
   L.push('— 서로국어논술');
   return L.join('\n');
 }
+const saveDraft=()=>{try{localStorage.setItem('doyak_ot_draft',JSON.stringify({nm:$('nm').value,cls:$('cls').value,a}))}catch(e){}};
 function render(){
   const r=calc(),any=a.some(v=>v);
   a.forEach((v,i)=>{
@@ -270,6 +272,7 @@ function render(){
     h+=`<p>${r.gr.g}등급 학습 포인트</p><ul>${r.gr.p.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
   }
   $('diag').innerHTML=h;
+  saveDraft();
   const nm=$('nm').value.trim()||'학생';
   $('msg').value=any?buildMsg(r,nm):'';
 }
@@ -284,7 +287,7 @@ document.addEventListener('keydown',e=>{
 });
 $('quick').addEventListener('input',e=>{const s=e.target.value.replace(/[^0-5]/g,'');e.target.value=s;a=Array(15).fill(0).map((_,i)=>+(s[i]||0));cur=Math.min(14,s.length);render()});
 $('nm').addEventListener('input',render);
-function reset(){a=Array(15).fill(0);cur=0;$('nm').value='';$('cls').value='';$('quick').value='';render();$('nm').focus()}
+function reset(){a=Array(15).fill(0);cur=0;$('nm').value='';$('cls').value='';$('quick').value='';lastKey='';render();$('nm').focus()}
 $('reset').addEventListener('click',reset);
 const toast=t=>{$('toast').textContent=t;setTimeout(()=>{$('toast').textContent=''},2500)};
 async function copy(t,ok){try{await navigator.clipboard.writeText(t);toast(ok)}catch(e){toast('복사가 막혔습니다. 텍스트를 직접 선택해 복사하세요.')}}
@@ -295,10 +298,12 @@ const HDR={'apikey':SBK,'Authorization':'Bearer '+SBK,'Content-Type':'applicatio
 const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,12));
 let dev='';try{dev=localStorage.getItem('doyak_ot_dev')||'';if(!dev){dev=uid();localStorage.setItem('doyak_ot_dev',dev)}}catch(e){dev='nodev'}
 let server=null,lastKey='';
+const markStr=ans=>ans.split('').map((v,i)=>v==='0'?'-':(+v===ANS[i]?'O':'X')).join('');
+const amHtml=ans=>'<span class="am">'+ans.split('').map((v,i)=>{const t=v==='0'?'·':C[+v-1];const c=v==='0'?'e':(+v===ANS[i]?'':'x');return `${i&&i%5===0?' ':''}<span class="${c}" title="${i+1}번">${t}</span>`}).join('')+'</span>';
 const fmt=t=>{const d=new Date(t);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
 async function push(rec){
   try{
-    const res=await fetch(SB+'/rest/v1/doyak_ot_results',{method:'POST',headers:{...HDR,'Prefer':'return=minimal'},body:JSON.stringify({client_id:rec.id,device_id:dev,student_name:rec.nm.slice(0,40),school:rec.cls.slice(0,60),answers:rec.ans,score:rec.sc,score100:rec.s100,wrong_count:rec.ng,grade:rec.g,wrong_items:rec.w,main_weak:rec.main.slice(0,60),parent_msg:rec.msg.slice(0,6000)})});
+    const res=await fetch(SB+'/rest/v1/doyak_ot_results',{method:'POST',headers:{...HDR,'Prefer':'return=minimal'},body:JSON.stringify({client_id:rec.id,device_id:dev,student_name:rec.nm.slice(0,40),school:rec.cls.slice(0,60),answers:rec.ans,score:rec.sc,score100:rec.s100,wrong_count:rec.ng,grade:rec.g,wrong_items:rec.w,marks:markStr(rec.ans),main_weak:rec.main.slice(0,60),parent_msg:rec.msg.slice(0,6000)})});
     if(res.ok||res.status===409){rec.synced=true;return true}
   }catch(e){}
   return false;
@@ -342,7 +347,7 @@ const view=()=>{if(!server)return roster;const ids=new Set(server.map(x=>x.id));
 function drawRoster(){
   const v=view();
   $('cnt').textContent=v.length?`${v.length}명 · ${server?'전체 누적':'이 기기'}`:'';
-  $('roster').innerHTML=v.length?v.map(s=>`<tr><td>${esc(fmt(s.at))}</td><td>${esc(s.nm)}</td><td>${esc(s.cls)}</td><td class="num">${esc(s.sc)}</td><td class="num">${esc(s.s100)}</td><td class="num">${esc(s.ng)}</td><td class="num">${esc(s.g)}</td><td>${esc(s.w)}</td><td>${esc(s.main)}</td><td>${s.synced?'저장됨':'대기'}</td><td style="white-space:nowrap"><button data-load="${esc(s.id)}" style="min-height:32px;padding:0 10px;font-size:13px">다시 보기</button> <button data-cp="${esc(s.id)}" style="min-height:32px;padding:0 10px;font-size:13px">문구 복사</button></td></tr>`).join(''):'<tr><td colspan="11" class="sub">아직 저장된 학생이 없습니다.</td></tr>';
+  $('roster').innerHTML=v.length?v.map(s=>`<tr><td>${esc(fmt(s.at))}</td><td>${esc(s.nm)}</td><td>${esc(s.cls)}</td><td class="num">${esc(s.sc)}</td><td class="num">${esc(s.s100)}</td><td class="num">${esc(s.ng)}</td><td class="num">${esc(s.g)}</td><td>${/^[0-5]{15}$/.test(s.ans)?amHtml(s.ans):''}</td><td>${esc(s.w)}</td><td>${esc(s.main)}</td><td>${s.synced?'저장됨':'대기'}</td><td style="white-space:nowrap"><button data-load="${esc(s.id)}" style="min-height:32px;padding:0 10px;font-size:13px">다시 보기</button> <button data-cp="${esc(s.id)}" style="min-height:32px;padding:0 10px;font-size:13px">문구 복사</button></td></tr>`).join(''):'<tr><td colspan="12" class="sub">아직 저장된 학생이 없습니다.</td></tr>';
 }
 const findRec=id=>view().find(x=>x.id===id);
 $('roster').addEventListener('click',e=>{
@@ -353,7 +358,7 @@ $('roster').addEventListener('click',e=>{
     if(r.msg)$('msg').value=r.msg;lastKey=[$('nm').value.trim(),$('cls').value.trim(),a.join(''),$('msg').value].join('|');
     window.scrollTo({top:0,behavior:'smooth'});toast(`${r.nm} 학생 기록을 불러왔습니다.`)}
 });
-$('cpCsv').addEventListener('click',()=>{const head='채점일시\t이름\t학교/반\t원점수\t환산\t오답수\t등급\t오답번호\t주약점\t답안';copy([head,...view().map(s=>[fmt(s.at),s.nm,s.cls,s.sc,s.s100,s.ng,s.g,s.w,s.main,s.ans].join('\t'))].join('\n'),'명단을 복사했습니다. 엑셀에 붙여 넣으세요.')});
+$('cpCsv').addEventListener('click',()=>{const head=['채점일시','이름','학교/반','원점수','환산','오답수','등급','오답번호','주약점',...Array.from({length:15},(_,i)=>(i+1)+'번'),'정오(O/X)'].join('\t');copy([head,...view().map(s=>[fmt(s.at),s.nm,s.cls,s.sc,s.s100,s.ng,s.g,s.w,s.main,...s.ans.split('').map(v=>v==='0'?'':v),markStr(s.ans)].join('\t'))].join('\n'),'명단을 복사했습니다. 엑셀에 붙여 넣으세요.')});
 let armed=false;
 $('clr').addEventListener('click',e=>{
   const pend=roster.filter(r=>!r.synced).length;
@@ -361,6 +366,8 @@ $('clr').addEventListener('click',e=>{
   roster=[];store();drawRoster();armed=false;e.target.textContent='이 기기 기록 비우기';toast('이 기기 기록을 비웠습니다. 서버 기록은 그대로 남아 있습니다.')});
 try{const vc=localStorage.getItem('doyak_ot_vcode');if(vc){$('vcode').value=vc;loadAll(true)}}catch(e){}
 syncAll();
+$('cls').addEventListener('input',saveDraft);
+try{const d=JSON.parse(localStorage.getItem('doyak_ot_draft')||'null');if(d&&Array.isArray(d.a)&&d.a.length===15){a=d.a.map(v=>+v||0);$('nm').value=d.nm||'';$('cls').value=d.cls||'';$('quick').value=a.some(v=>v)?a.join(''):'';cur=Math.min(14,a.filter(v=>v).length)}}catch(e){}
 drawRoster();
 render();
 }
