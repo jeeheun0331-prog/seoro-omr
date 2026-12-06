@@ -323,6 +323,14 @@ body.locked .wrap{display:none}
     "문학":"작품 해석보다 선지의 진위를 판별하는 단계에서 실점이 납니다. 근거가 되는 구절에 표시한 뒤 선지를 검토하는 순서로 접근하는 훈련을 권해 드립니다."
   };
 
+  function smsSafe(t){
+  return String(t||'')
+    .replace(/^[ \t]*\[([^\]\n]*)\][ \t]*/gm,'■ $1 ')
+    .replace(/\[([^\]\n]*)\]/g,'$1')
+    .replace(/<([^>\n]*)>/g,"'$1'")
+    .replace(/[\[\]<>{}]/g,'')
+    .replace(/[ \t]+$/gm,'');
+}
   function buildFeedback(g){
     var nm = g.name || "학생", who = g.name ? g.name + " 학생" : "학생", L = [];
     L.push("안녕하세요, " + who + " 학부모님. 서로국어논술입니다.");
@@ -350,7 +358,7 @@ body.locked .wrap{display:none}
     L.push("");
     L.push("궁금하신 점은 언제든 편하게 연락 주세요. 감사합니다.");
     L.push("— 서로국어논술");
-    return L.join("\n");
+    return smsSafe(L.join("\n"));
   }
 
   function buildMemo(g){
@@ -412,7 +420,7 @@ body.locked .wrap{display:none}
 
     res.innerHTML = h; res.hidden = false;
     document.getElementById("fbText").value = buildFeedback(g);
-    document.getElementById("copyFb").addEventListener("click", function(){ copy(document.getElementById("fbText").value, "toast", "안내 문자를 복사했습니다."); });
+    document.getElementById("copyFb").addEventListener("click", function(){ copy(smsSafe(document.getElementById("fbText").value), "toast", "안내 문자를 복사했습니다."); });
     document.getElementById("copyMemo").addEventListener("click", function(){ copy(buildMemo(g), "toast", "상담 메모를 복사했습니다."); });
     res.scrollIntoView({behavior:"smooth", block:"start"});
   }
@@ -525,7 +533,7 @@ body.locked .wrap{display:none}
   }
   el("logBody").addEventListener("click", function(e){
     var c = e.target.closest("[data-cp]"), l = e.target.closest("[data-load]");
-    if(c){ var r = findRec(c.dataset.cp); if(r) copy(r.msg||"", "toast2", "저장된 안내 문자를 복사했습니다."); return; }
+    if(c){ var r = findRec(c.dataset.cp); if(r) copy(smsSafe(r.msg), "toast2", "저장된 안내 문자를 복사했습니다."); return; }
     if(l){
       var r2 = findRec(l.dataset.load); if(!r2 || !ANS) return;
       for(var i=1;i<=N;i++){ picked[i] = +r2.ans[i-1]; paintRow(i); }
@@ -575,7 +583,7 @@ body.locked .wrap{display:none}
     var ta = el("fbText"); if(!ta) return;
     ta.addEventListener("change", function(){
       if(!cur) return;
-      cur.msg = ta.value; saveLog();
+      cur.msg = smsSafe(ta.value); saveLog();
       if(cur.synced) pushMsg(cur).then(function(ok){ copyToast("toast", ok ? "수정한 안내 문자를 서버에 저장했습니다." : "수정 문자 서버 저장 실패 — 이 기기에는 저장됨"); });
       else syncAll();
     });
@@ -592,7 +600,7 @@ body.locked .wrap{display:none}
     var ans = picked.slice(1).join("");
     var rec = {id:uid(), at:new Date().toISOString(), name:g.name, school:g.school, score:g.score, gram:g.byArea["문법"].got, read:g.byArea["독서"].got,
                lit:g.byArea["문학"].got, four:g.four, v:g.verdict, vl:g.vlabel, ans:ans,
-               w:g.wrongs.map(function(x){ return x.n; }).join(","), msg:el("fbText").value, memo:buildMemo(g), synced:false};
+               w:g.wrongs.map(function(x){ return x.n; }).join(","), msg:smsSafe(el("fbText").value), memo:buildMemo(g), synced:false};
     log.unshift(rec); cur = rec; lastKey = k; saveLog(); drawLog(); bindFb();
     push(rec).then(function(ok){
       saveLog();

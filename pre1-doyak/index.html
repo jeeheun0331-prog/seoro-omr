@@ -177,6 +177,14 @@ function calc(){
   return {wrong,blank,sc,ng,done,gr,tc,mx,mains,onlySci,sc100:Math.round(sc/31*1000)/10};
 }
 
+function smsSafe(t){
+  return String(t||'')
+    .replace(/^[ \t]*\[([^\]\n]*)\][ \t]*/gm,'■ $1 ')
+    .replace(/\[([^\]\n]*)\]/g,'$1')
+    .replace(/<([^>\n]*)>/g,"'$1'")
+    .replace(/[\[\]<>{}]/g,'')
+    .replace(/[ \t]+$/gm,'');
+}
 const PT={
  '구조·관점':{w:'글 전체가 무엇을 말하려는지, 두 대상을 어떤 관점으로 비교하는지 큰 그림을 잡는 부분',p:'문단마다 한 줄 요약을 쓰고 글의 짜임(대비·과정·분류)을 표시하며 읽는 연습'},
  '근거 대조':{w:'선택지를 고를 때 지문에서 근거가 되는 문장을 직접 확인하는 과정',p:'선택지마다 근거 문장에 밑줄을 긋고 답을 고르는 습관 만들기'},
@@ -200,7 +208,7 @@ function buildMsg(r,nm){
   const who=nm==='학생'?'자녀분':nm+' 학생';
   const L=[];
   L.push(`안녕하세요, ${nm==='학생'?'':nm+' 학생 '}학부모님. 서로국어논술입니다.`);
-  L.push('예비고1 [도약] 독해력 테스트 결과를 안내드립니다.');
+  L.push('예비고1 도약 독해력 테스트 결과를 안내드립니다.');
   L.push('이번 테스트는 고1 평가원 모의고사 수준(중~상)의 독서 5지문 15문항을 30분 안에 푸는 시험으로, 중학교 시험보다 난도가 높게 구성되어 있습니다. 점수 자체보다는 현재 위치와 앞으로의 학습 방향을 확인하는 자료로 봐 주시면 감사하겠습니다.');
   L.push('');
   L.push('[결과]');
@@ -242,7 +250,7 @@ function buildMsg(r,nm){
   L.push('자세한 내용은 상담 시간에 시험지와 함께 말씀드리겠습니다. 궁금하신 점은 언제든 편하게 연락 주세요.');
   L.push('감사합니다.');
   L.push('— 서로국어논술');
-  return L.join('\n');
+  return smsSafe(L.join('\n'));
 }
 const saveDraft=()=>{try{localStorage.setItem('doyak_ot_draft',JSON.stringify({nm:$('nm').value,cls:$('cls').value,a}))}catch(e){}};
 function render(){
@@ -291,7 +299,7 @@ function reset(){a=Array(15).fill(0);cur=0;$('nm').value='';$('cls').value='';$(
 $('reset').addEventListener('click',reset);
 const toast=t=>{$('toast').textContent=t;setTimeout(()=>{$('toast').textContent=''},2500)};
 async function copy(t,ok){try{await navigator.clipboard.writeText(t);toast(ok)}catch(e){toast('복사가 막혔습니다. 텍스트를 직접 선택해 복사하세요.')}}
-$('cpMsg').addEventListener('click',()=>copy($('msg').value,'안내 문구를 복사했습니다.'));
+$('cpMsg').addEventListener('click',()=>copy(smsSafe($('msg').value),'안내 문구를 복사했습니다. (맥가이 문자용으로 괄호를 정리했습니다)'));
 const SB='https://idfaxgwvlyiilqirxzgj.supabase.co';
 const SBK='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlkZmF4Z3d2bHlpaWxxaXJ4emdqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg4NzYxMTAsImV4cCI6MjEwNDQ1MjExMH0.cn_cbyQ4veXWksYDsxzTW7GZlpqQ4bbnaJAImUYE-so';
 const HDR={'apikey':SBK,'Authorization':'Bearer '+SBK,'Content-Type':'application/json'};
@@ -317,7 +325,7 @@ async function syncAll(){
 }
 $('save').addEventListener('click',async()=>{
   if(!a.some(v=>v)){toast('답안을 먼저 입력하세요.');return}
-  const r=calc(),msg=$('msg').value;
+  const r=calc(),msg=smsSafe($('msg').value);
   const key=[$('nm').value.trim(),$('cls').value.trim(),a.join(''),msg].join('|');
   if(key===lastKey){toast('이미 저장한 기록입니다. 다음 학생은 [새 학생]을 누르세요.');return}
   const rec={id:uid(),at:new Date().toISOString(),nm:$('nm').value.trim()||'(이름 없음)',cls:$('cls').value.trim(),sc:r.sc,s100:r.sc100,ng:r.ng,g:r.gr.g,w:[...r.wrong,...r.blank].sort((x,y)=>x-y).join(','),main:r.onlySci?'시간 배분':r.mains.map(t=>t.k).join('/')||'-',ans:a.join(''),msg,synced:false};
@@ -352,7 +360,7 @@ function drawRoster(){
 const findRec=id=>view().find(x=>x.id===id);
 $('roster').addEventListener('click',e=>{
   const l=e.target.closest('[data-load]'),c=e.target.closest('[data-cp]');
-  if(c){const r=findRec(c.dataset.cp);if(r)copy(r.msg||'','저장된 안내 문구를 복사했습니다.');return}
+  if(c){const r=findRec(c.dataset.cp);if(r)copy(smsSafe(r.msg),'저장된 안내 문구를 복사했습니다.');return}
   if(l){const r=findRec(l.dataset.load);if(!r)return;
     a=r.ans.split('').map(Number);cur=0;$('nm').value=r.nm==='(이름 없음)'?'':r.nm;$('cls').value=r.cls;$('quick').value=r.ans;render();
     if(r.msg)$('msg').value=r.msg;lastKey=[$('nm').value.trim(),$('cls').value.trim(),a.join(''),$('msg').value].join('|');
