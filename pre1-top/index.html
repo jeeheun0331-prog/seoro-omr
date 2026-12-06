@@ -100,6 +100,8 @@ textarea{width:100%;font-family:inherit;font-size:15px;line-height:1.75;padding:
 .badge.pass{background:var(--good-soft);color:var(--good)}
 .badge.cond{background:var(--warn-soft);color:var(--warn)}
 .badge.fail{background:var(--bad-soft);color:var(--bad)}
+.am{font-family:"IBM Plex Mono",monospace;white-space:nowrap;letter-spacing:1px}.am .x{color:var(--bad);font-weight:700;text-decoration:underline}.am .e{color:var(--ink-3)}
+.mini{padding:6px 10px;font-size:13px;border-radius:8px;border:1px solid var(--line-strong);background:var(--paper);cursor:pointer}
 .foot{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--ink-3)}
 .rule{font-size:14px;color:var(--ink-2);background:var(--surface);border-radius:var(--radius);padding:12px 14px;margin:0}
 .rule b{color:var(--ink)}
@@ -168,15 +170,20 @@ body.locked .wrap{display:none}
   <section id="result" hidden></section>
 
   <section id="logSec">
-    <h2>오늘 채점한 학생</h2>
-    <p class="hint">채점할 때마다 한 줄씩 쌓입니다. [표 복사]를 누르면 엑셀·구글 시트에 그대로 붙여 넣을 수 있습니다. 이 목록은 이 브라우저에만 남으니, 끝나면 꼭 복사해 두세요.</p>
-    <div class="tblwrap"><table id="logTbl">
-      <thead><tr><th class="num">#</th><th>이름</th><th>학교</th><th class="num">총점</th><th class="num">문법</th><th class="num">독서</th><th class="num">문학</th><th class="num">12점 정답</th><th>판정</th></tr></thead>
-      <tbody id="logBody"><tr><td colspan="9" class="tag">아직 채점한 학생이 없습니다.</td></tr></tbody>
+    <h2>채점 명단</h2>
+    <p class="hint">[채점하기]를 누를 때마다 학원 서버와 이 기기에 함께 저장됩니다. 열람 코드를 넣으면 모든 실장님이 채점한 전체 누적 명단을 볼 수 있습니다. [다시 보기]는 저장 당시 답안·결과·안내 문자를 그대로 불러옵니다.</p>
+    <div class="quick" style="align-items:center">
+      <input type="password" id="vcode" placeholder="명단 열람 코드" autocomplete="off" aria-label="명단 열람 코드" style="flex:0 1 220px;font:inherit;font-size:16px;padding:10px 14px;border:1px solid var(--line-strong);border-radius:var(--radius)">
+      <button class="btn small" id="loadAll">전체 누적 명단 불러오기</button>
+      <span class="tag" id="srvState"></span>
+    </div>
+    <div class="tblwrap" style="margin-top:10px"><table id="logTbl" style="min-width:980px">
+      <thead><tr><th>채점 일시</th><th>이름</th><th>학교</th><th class="num">총점</th><th class="num">문법</th><th class="num">독서</th><th class="num">문학</th><th class="num">12점 정답</th><th>판정</th><th>답안 마킹 (1~10번)</th><th>서버</th><th></th></tr></thead>
+      <tbody id="logBody"><tr><td colspan="12" class="tag">아직 채점한 학생이 없습니다.</td></tr></tbody>
     </table></div>
     <div class="copybar">
-      <button class="btn small" id="copyLog">표 복사</button>
-      <button class="btn small" id="resetLog">목록 비우기</button>
+      <button class="btn small" id="copyLog">지금 보이는 명단 복사</button>
+      <button class="btn small" id="resetLog">이 기기 기록 비우기</button>
       <span class="toast" id="toast2" role="status" aria-live="polite"></span>
     </div>
   </section>
@@ -428,38 +435,172 @@ body.locked .wrap{display:none}
     }else done(false);
   }
 
-  /* session log */
+  /* session log + server */
   var KEY = "seoro-pre1-top-log-v2";
-  var log = [];
+  var SB = "https://idfaxgwvlyiilqirxzgj.supabase.co";
+  var SBK = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlkZmF4Z3d2bHlpaWxxaXJ4emdqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg4NzYxMTAsImV4cCI6MjEwNDQ1MjExMH0.cn_cbyQ4veXWksYDsxzTW7GZlpqQ4bbnaJAImUYE-so";
+  var HDR = {"apikey":SBK,"Authorization":"Bearer "+SBK,"Content-Type":"application/json"};
+  function uid(){ return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36)+Math.random().toString(36).slice(2,12); }
+  var dev = ""; try{ dev = localStorage.getItem("seoro-pre1-top-dev") || ""; if(!dev){ dev = uid(); localStorage.setItem("seoro-pre1-top-dev", dev); } }catch(e){ dev = "nodev"; }
+  var log = [], server = null, cur = null, lastKey = "";
   try{ log = JSON.parse(localStorage.getItem(KEY) || "[]") || []; }catch(e){ log = []; }
+  if(log.some(function(r){ return !r.id; })){
+    /* 서버 저장 이전 기록: 오래된 순으로 쌓여 있던 것을 최신순으로 바꾸고 이전 기록 표시 */
+    log = log.map(function(r){ if(!r.id){ r.id = uid(); r.legacy = !r.ans; r.synced = false; } return r; }).reverse();
+    try{ localStorage.setItem(KEY, JSON.stringify(log)); }catch(e){}
+  }
   function saveLog(){ try{ localStorage.setItem(KEY, JSON.stringify(log)); }catch(e){} }
+  function el(id){ return document.getElementById(id); }
+  function fmt(t){ if(!t) return "이전 기록"; var d = new Date(t); if(isNaN(d)) return ""; return (d.getMonth()+1)+"/"+d.getDate()+" "+("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2); }
+  function markStr(ans){ return ANS ? ans.split("").map(function(v,i){ return v==="0" ? "-" : (+v===ANS[i] ? "O" : "X"); }).join("") : null; }
+  function amHtml(ans){
+    if(!ans || !/^[0-5]{10}$/.test(ans)) return '<span class="tag">-</span>';
+    return '<span class="am">' + ans.split("").map(function(v,i){
+      var t = v==="0" ? "·" : CIRCLE[+v-1], c = v==="0" ? "e" : (ANS && +v!==ANS[i] ? "x" : "");
+      return (i===3||i===7 ? " " : "") + '<span class="'+c+'" title="'+(i+1)+'번">'+t+'</span>';
+    }).join("") + '</span>';
+  }
+  function payload(r){
+    return {client_id:r.id, device_id:dev, student_name:(r.name||"(이름 없음)").slice(0,40), school:(r.school||"").slice(0,60),
+      answers:r.ans||null, marks:r.ans ? markStr(r.ans) : null, score:r.score, grammar:r.gram, reading:r.read, literature:r.lit,
+      hard_correct:r.four, verdict:r.vl, wrong_items:(r.w||"").slice(0,60), parent_msg:(r.msg||"").slice(0,6000)||null,
+      memo:(r.memo||"").slice(0,3000)||null, legacy:!!r.legacy};
+  }
+  function push(r){
+    return fetch(SB+"/rest/v1/pre1_top_results", {method:"POST", headers:Object.assign({"Prefer":"return=minimal"}, HDR), body:JSON.stringify(payload(r))})
+      .then(function(res){ if(res.ok || res.status===409){ r.synced = true; return true; } return false; })
+      .catch(function(){ return false; });
+  }
+  function pushMsg(r){
+    return fetch(SB+"/rest/v1/rpc/pre1_top_update_msg", {method:"POST", headers:HDR, body:JSON.stringify({p_client_id:r.id, p_msg:r.msg||""})})
+      .then(function(res){ return res.ok; }).catch(function(){ return false; });
+  }
+  function syncAll(){
+    var pend = log.filter(function(r){ return !r.synced; });
+    if(!pend.length){ return Promise.resolve(); }
+    return pend.reduce(function(p,r){ return p.then(function(){ return push(r); }); }, Promise.resolve()).then(function(){
+      saveLog(); drawLog();
+      var left = log.filter(function(r){ return !r.synced; }).length;
+      el("srvState").textContent = left ? ("서버 전송 대기 " + left + "건 (연결되면 자동 재전송)") : "";
+    });
+  }
+  function fromSrv(x){
+    return {id:x.client_id, at:x.created_at, name:x.student_name, school:x.school||"", score:x.score, gram:x.grammar, read:x.reading, lit:x.literature,
+      four:x.hard_correct, vl:x.verdict, v:(x.verdict==="합격"?"pass":(x.verdict==="조건부"?"cond":"fail")), ans:x.answers||"", w:x.wrong_items||"",
+      msg:x.parent_msg||"", memo:x.memo||"", legacy:x.legacy, synced:true};
+  }
+  function loadAll(silent){
+    var code = el("vcode").value.trim();
+    if(!code){ if(!silent) el("srvState").textContent = "열람 코드를 입력하세요."; return; }
+    el("srvState").textContent = "불러오는 중…";
+    fetch(SB+"/rest/v1/rpc/pre1_top_list", {method:"POST", headers:HDR, body:JSON.stringify({p_code:code})})
+      .then(function(res){
+        if(!res.ok){ el("srvState").textContent = "열람 코드가 맞지 않습니다."; server = null; drawLog(); return; }
+        return res.json().then(function(rows){
+          server = rows.map(fromSrv);
+          try{ localStorage.setItem("seoro-pre1-top-vcode", code); }catch(e){}
+          el("srvState").textContent = "전체 누적 " + server.length + "건을 불러왔습니다.";
+          drawLog();
+        });
+      }).catch(function(){ el("srvState").textContent = "서버에 연결하지 못했습니다. 이 기기 기록만 표시합니다."; server = null; drawLog(); });
+  }
+  el("loadAll").addEventListener("click", function(){ loadAll(false); });
+  function view(){
+    if(!server) return log;
+    var ids = {}; server.forEach(function(x){ ids[x.id] = 1; });
+    return log.filter(function(r){ return !r.synced && !ids[r.id]; }).concat(server);
+  }
+  function findRec(id){ var v = view(); for(var i=0;i<v.length;i++) if(v[i].id===id) return v[i]; return null; }
   function drawLog(){
-    var body = document.getElementById("logBody");
-    if(!log.length){ body.innerHTML = '<tr><td colspan="9" class="tag">아직 채점한 학생이 없습니다.</td></tr>'; return; }
-    body.innerHTML = log.map(function(r,i){
-      return '<tr><td class="num">' + (i+1) + '</td><td>' + esc(r.name||"-") + '</td><td>' + esc(r.school||"-") + '</td>' +
-             '<td class="num">' + r.score + '</td><td class="num">' + r.gram + '</td><td class="num">' + r.read + '</td><td class="num">' + r.lit + '</td>' +
-             '<td class="num">' + r.four + '</td><td><span class="badge ' + r.v + '">' + r.vl + '</span></td></tr>';
+    var body = el("logBody"), v = view();
+    if(!v.length){ body.innerHTML = '<tr><td colspan="12" class="tag">아직 채점한 학생이 없습니다.</td></tr>'; return; }
+    body.innerHTML = v.map(function(r){
+      return '<tr><td>' + esc(fmt(r.at)) + '</td><td>' + esc(r.name||"-") + '</td><td>' + esc(r.school||"-") + '</td>' +
+             '<td class="num">' + esc(r.score) + '</td><td class="num">' + esc(r.gram) + '</td><td class="num">' + esc(r.read) + '</td><td class="num">' + esc(r.lit) + '</td>' +
+             '<td class="num">' + esc(r.four) + '</td><td><span class="badge ' + esc(r.v||"") + '">' + esc(r.vl||"") + '</span></td>' +
+             '<td>' + amHtml(r.ans) + '</td><td class="tag">' + (r.synced ? "저장됨" : "대기") + '</td>' +
+             '<td style="white-space:nowrap">' + (r.ans ? '<button class="mini" data-load="'+esc(r.id)+'">다시 보기</button> ' : '') +
+             (r.msg ? '<button class="mini" data-cp="'+esc(r.id)+'">문자 복사</button>' : '') + '</td></tr>';
     }).join("");
   }
-  document.getElementById("copyLog").addEventListener("click", function(){
-    var lines = ["번호\t이름\t학교\t총점\t문법(32)\t독서(24)\t문학(44)\t12점 정답(5)\t판정"];
-    log.forEach(function(r,i){ lines.push([i+1, r.name||"", r.school||"", r.score, r.gram, r.read, r.lit, r.four, r.vl].join("\t")); });
-    copy(lines.join("\n"), "toast2", "표를 복사했습니다. 엑셀에 붙여 넣으세요.");
+  el("logBody").addEventListener("click", function(e){
+    var c = e.target.closest("[data-cp]"), l = e.target.closest("[data-load]");
+    if(c){ var r = findRec(c.dataset.cp); if(r) copy(r.msg||"", "toast2", "저장된 안내 문자를 복사했습니다."); return; }
+    if(l){
+      var r2 = findRec(l.dataset.load); if(!r2 || !ANS) return;
+      for(var i=1;i<=N;i++){ picked[i] = +r2.ans[i-1]; paintRow(i); }
+      updateProgress();
+      el("sname").value = r2.name==="(이름 없음)" ? "" : (r2.name||""); el("sschool").value = r2.school||"";
+      var g = grade(); render(g);
+      if(r2.msg) el("fbText").value = r2.msg;
+      cur = r2; lastKey = keyOf(); bindFb(); saveDraft();
+      copyToast("toast2", (r2.name||"학생") + " 기록을 불러왔습니다.");
+    }
+  });
+  function copyToast(id, msg){ var t = el(id); t.textContent = msg; t.style.color = "var(--good)"; t.classList.add("on"); setTimeout(function(){ t.classList.remove("on"); }, 2200); }
+  el("copyLog").addEventListener("click", function(){
+    var head = ["채점일시","이름","학교","총점","문법(32)","독서(24)","문학(44)","12점 정답(5)","판정"];
+    for(var i=1;i<=N;i++) head.push(i+"번");
+    head.push("정오(O/X)");
+    var lines = [head.join("\t")];
+    view().forEach(function(r){
+      var row = [fmt(r.at), r.name||"", r.school||"", r.score, r.gram, r.read, r.lit, r.four, r.vl];
+      for(var i=0;i<N;i++) row.push(r.ans ? (r.ans[i]==="0" ? "" : r.ans[i]) : "");
+      row.push(r.ans ? (markStr(r.ans)||"") : "");
+      lines.push(row.join("\t"));
+    });
+    copy(lines.join("\n"), "toast2", "명단을 복사했습니다. 엑셀에 붙여 넣으세요.");
   });
   var resetArmed = false;
-  document.getElementById("resetLog").addEventListener("click", function(){
-    var b = this;
-    if(!resetArmed){ resetArmed = true; b.textContent = "정말 비울까요? 한 번 더 누르세요"; setTimeout(function(){ resetArmed = false; b.textContent = "목록 비우기"; }, 3000); return; }
-    log = []; saveLog(); drawLog(); resetArmed = false; b.textContent = "목록 비우기";
+  el("resetLog").addEventListener("click", function(){
+    var b = this, pend = log.filter(function(r){ return !r.synced; }).length;
+    if(!resetArmed){ resetArmed = true; b.textContent = pend ? ("전송 안 된 " + pend + "건도 지워집니다. 한 번 더 누르세요") : "한 번 더 누르면 이 기기 기록 삭제"; setTimeout(function(){ resetArmed = false; b.textContent = "이 기기 기록 비우기"; }, 3000); return; }
+    log = []; saveLog(); drawLog(); resetArmed = false; b.textContent = "이 기기 기록 비우기";
+    copyToast("toast2", "이 기기 기록을 비웠습니다. 서버 기록은 그대로 남아 있습니다.");
   });
 
-  document.getElementById("gradeBtn").addEventListener("click", function(){
+  /* draft autosave */
+  function saveDraft(){ try{ localStorage.setItem("seoro-pre1-top-draft", JSON.stringify({p:picked, n:el("sname").value, s:el("sschool").value})); }catch(e){} }
+  omr.addEventListener("click", function(){ setTimeout(saveDraft, 0); });
+  el("sname").addEventListener("input", saveDraft); el("sschool").addEventListener("input", saveDraft);
+  el("quickBtn").addEventListener("click", function(){ setTimeout(saveDraft, 0); });
+  el("clearBtn").addEventListener("click", function(){ cur = null; lastKey = ""; setTimeout(saveDraft, 0); });
+  try{
+    var d = JSON.parse(localStorage.getItem("seoro-pre1-top-draft") || "null");
+    if(d && d.p && d.p.length === N+1){ picked = d.p.map(function(v){ return +v||0; }); for(var di=1;di<=N;di++) paintRow(di); el("sname").value = d.n||""; el("sschool").value = d.s||""; }
+  }catch(e){}
+
+  function keyOf(){ return [el("sname").value.trim(), el("sschool").value.trim(), picked.slice(1).join("")].join("|"); }
+  function bindFb(){
+    var ta = el("fbText"); if(!ta) return;
+    ta.addEventListener("change", function(){
+      if(!cur) return;
+      cur.msg = ta.value; saveLog();
+      if(cur.synced) pushMsg(cur).then(function(ok){ copyToast("toast", ok ? "수정한 안내 문자를 서버에 저장했습니다." : "수정 문자 서버 저장 실패 — 이 기기에는 저장됨"); });
+      else syncAll();
+    });
+  }
+
+  el("gradeBtn").addEventListener("click", function(){
     var g = grade();
     render(g);
-    log.push({name:g.name, school:g.school, score:g.score, gram:g.byArea["문법"].got, read:g.byArea["독서"].got,
-              lit:g.byArea["문학"].got, four:g.four, v:g.verdict, vl:g.vlabel});
-    saveLog(); drawLog();
+    var k = keyOf();
+    if(k === lastKey && cur){
+      if(cur.msg) el("fbText").value = cur.msg;
+      bindFb(); copyToast("toast", "이미 저장한 학생입니다. 다음 학생은 [다음 학생]을 누르세요."); return;
+    }
+    var ans = picked.slice(1).join("");
+    var rec = {id:uid(), at:new Date().toISOString(), name:g.name, school:g.school, score:g.score, gram:g.byArea["문법"].got, read:g.byArea["독서"].got,
+               lit:g.byArea["문학"].got, four:g.four, v:g.verdict, vl:g.vlabel, ans:ans,
+               w:g.wrongs.map(function(x){ return x.n; }).join(","), msg:el("fbText").value, memo:buildMemo(g), synced:false};
+    log.unshift(rec); cur = rec; lastKey = k; saveLog(); drawLog(); bindFb();
+    push(rec).then(function(ok){
+      saveLog();
+      if(ok && server) server.unshift(Object.assign({}, rec));
+      drawLog();
+      copyToast("toast2", ok ? "서버에 저장했습니다." : "이 기기에 저장했습니다. 서버 전송은 연결되면 다시 시도합니다.");
+      syncAll();
+    });
   });
 
   function sha(str){
@@ -474,6 +615,8 @@ body.locked .wrap{display:none}
         document.body.classList.remove("locked");
         document.getElementById("gate").hidden = true;
         try{ sessionStorage.setItem("seoro-pre1-top-pw", pw); }catch(e){}
+        drawLog(); syncAll();
+        try{ var vc = localStorage.getItem("seoro-pre1-top-vcode"); if(vc){ el("vcode").value = vc; loadAll(true); } }catch(e){}
         return true;
       });
     });
