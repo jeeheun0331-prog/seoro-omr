@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>도약 독서 OT 채점기</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
@@ -76,7 +77,7 @@ textarea{width:100%;font:inherit;font-size:14px;line-height:1.7;min-height:110px
 </style></head><body>
 <div class="band">
   <h1>[도약] 독해력 테스트 채점기</h1>
-  <div class="sub">예비고1 독서 OT · 5지문 15문항 · 31점 만점(5번 3점) · 등급은 오답 수 기준</div>
+  <div class="sub">예비고1 독서 OT · 5지문 15문항 · 31점 만점(5번 3점) · 등급은 오답 수 기준 · <span title="화면 버전">v12.06-2</span></div>
   <div class="top">
     <label>학생 이름<input type="text" id="nm" placeholder="예: 김서로"></label>
     <label>학교 / 반<input type="text" id="cls" placeholder="예: 동탄중 3"></label>
@@ -182,6 +183,8 @@ function calc(){
 
 function smsSafe(t){
   return String(t||'')
+    .replace(/15문항을 30분 안에/g,'15문항을 20분 안에')
+    .replace(/(\[|■ )가정에서 도와주실 부분\]?[ \t]*\n[^\n]*\n(\n)?/g,'')
     .replace(/^[ \t]*\[([^\]\n]*)\][ \t]*/gm,'■ $1 ')
     .replace(/\[([^\]\n]*)\]/g,'$1')
     .replace(/<([^>\n]*)>/g,"'$1'")
@@ -364,7 +367,7 @@ $('roster').addEventListener('click',e=>{
   if(c){const r=findRec(c.dataset.cp);if(r)copy(smsSafe(r.msg),'저장된 안내 문구를 복사했습니다.');return}
   if(l){const r=findRec(l.dataset.load);if(!r)return;
     a=r.ans.split('').map(Number);cur=0;$('nm').value=r.nm==='(이름 없음)'?'':r.nm;$('cls').value=r.cls;$('quick').value=r.ans;render();
-    if(r.msg)$('msg').value=r.msg;lastKey=[$('nm').value.trim(),$('cls').value.trim(),a.join(''),$('msg').value].join('|');
+    if(r.msg)$('msg').value=smsSafe(r.msg);lastKey=[$('nm').value.trim(),$('cls').value.trim(),a.join(''),$('msg').value].join('|');
     window.scrollTo({top:0,behavior:'smooth'});toast(`${r.nm} 학생 기록을 불러왔습니다.`)}
 });
 $('cpCsv').addEventListener('click',()=>{const head=['채점일시','이름','학교/반','원점수','환산','오답수','등급','오답번호','주약점',...Array.from({length:15},(_,i)=>(i+1)+'번'),'정오(O/X)'].join('\t');copy([head,...view().map(s=>[fmt(s.at),s.nm,s.cls,s.sc,s.s100,s.ng,s.g,s.w,s.main,...s.ans.split('').map(v=>v==='0'?'':v),markStr(s.ans)].join('\t'))].join('\n'),'명단을 복사했습니다. 엑셀에 붙여 넣으세요.')});
